@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151a18" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="記帳">
+<meta name="referrer" content="no-referrer">
+<title>Aftermath's Spending Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Aftermath's Spending Tracker</h1>
+  <button id="syncStatus" class="status" type="button" aria-live="polite"></button>
+  <button id="openSettings" class="quiet" type="button">設定</button>
+</header>
+
+<main>
+  <div class="filters">
+    <label>期間 <select id="period"></select></label>
+    <label id="platformFilter">平台 <select id="platform"></select></label>
+  </div>
+
+  <div class="totals" role="group" aria-label="選擇要看的紀錄">
+    <button type="button" class="total buy" data-view="buy">
+      <span class="kind">買進</span>
+      <span class="count"><b id="buyCount"></b> 筆</span>
+      <span class="amount" id="buyAmount"></span>
+    </button>
+    <button type="button" class="total sell" data-view="sell">
+      <span class="kind">賣出</span>
+      <span class="count"><b id="sellCount"></b> 筆</span>
+      <span class="amount" id="sellAmount"></span>
+    </button>
+  </div>
+
+  <section id="list" aria-live="off"></section>
+</main>
+
+<nav>
+  <button type="button" class="add" id="addRecord">+</button>
+</nav>
+
+<dialog id="recordDialog" aria-labelledby="recordTitle">
+  <form id="recordForm" novalidate>
+    <div class="dialog-head">
+      <h2 id="recordTitle"></h2>
+      <button type="button" class="quiet" data-close>取消</button>
+    </div>
+    <label>名稱 <input name="name" maxlength="200" autocomplete="off" enterkeyhint="next"></label>
+    <label><span id="priceLabel"></span> <input name="price" inputmode="decimal" autocomplete="off"></label>
+    <fieldset class="pair">
+      <legend>年月</legend>
+      <select name="year" aria-label="年"></select>
+      <select name="month" aria-label="月"></select>
+    </fieldset>
+    <div id="sellFields">
+      <fieldset class="choices" id="platforms"></fieldset>
+    </div>
+    <p class="error" id="recordError" role="alert"></p>
+    <div class="actions">
+      <button type="submit" class="primary" value="save">儲存</button>
+      <button type="submit" class="secondary" id="saveNext" value="next">儲存並再記一筆</button>
+      <button type="button" class="danger" id="deleteRecord">刪除這筆</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <div class="dialog-head">
+    <h2 id="settingsTitle">設定</h2>
+    <button type="button" class="quiet" data-close>關閉</button>
+  </div>
+  <form id="syncForm" novalidate>
+    <h3>Google 試算表同步</h3>
+    <p class="hint">每台裝置設定一次。網址和密鑰等於這份資料的鑰匙，請不要分享給別人。</p>
+    <label>同步網址 <input name="url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>同步密鑰 <input name="key" type="password" autocomplete="off"></label>
+    <p class="error" id="syncError" role="alert"></p>
+    <div class="actions">
+      <button type="submit" class="primary" id="connect">連線並同步</button>
+      <button type="button" class="secondary" id="disconnect">中斷這台裝置的同步</button>
+    </div>
+  </form>
+  <h3>備份檔</h3>
+  <p class="hint">匯入時，相同的紀錄會更新，不會重複。</p>
+  <div class="actions">
+    <button type="button" class="secondary" id="exportData">匯出備份</button>
+    <button type="button" class="secondary" id="importData">匯入檔案</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </div>
+  <p id="backupMessage" role="status"></p>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
