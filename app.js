@@ -9,7 +9,8 @@ const LABEL = { buy: '買進', sell: '賣出' };
 // records：目前所有紀錄；queue：還沒傳到試算表的變更；conn：同步網址與密鑰
 let db = load();
 let view = 'buy';
-let period = 'all';
+const thisYear = () => String(new Date().getFullYear());
+let period = thisYear(); // 年份，或 'none' 代表年月不明
 let platform = 'all'; // 只用在賣出；'none' 代表未填平台
 let editing = null;
 let formType = 'buy';
@@ -79,13 +80,13 @@ function setView(next) {
 }
 
 function render() {
-  const years = [...new Set(db.records.filter(r => r.ym).map(r => r.ym.slice(0, 4)))].sort().reverse();
-  const options = [['all', '全部'], ...years.map(y => [y, y + ' 年'])];
+  const years = [...new Set([thisYear(), ...db.records.filter(r => r.ym).map(r => r.ym.slice(0, 4))])].sort().reverse();
+  const options = years.map(y => [y, y + ' 年']);
   if (db.records.some(r => !r.ym)) options.push(['none', '年月不明']);
-  if (!options.some(o => o[0] === period)) period = 'all';
+  if (!options.some(o => o[0] === period)) period = thisYear();
   $('period').replaceChildren(...options.map(([v, t]) => new Option(t, v, false, v === period)));
 
-  const inPeriod = db.records.filter(r => period === 'all' || (period === 'none' ? !r.ym : r.ym.startsWith(period)));
+  const inPeriod = db.records.filter(r => (period === 'none' ? !r.ym : r.ym.startsWith(period)));
   const buys = inPeriod.filter(r => r.type === 'buy');
   // 選項看全部賣出紀錄，換期間時才不會忽然少掉選項
   const allSells = db.records.filter(r => r.type === 'sell');
@@ -255,7 +256,8 @@ form.onsubmit = e => {
     platform: form.querySelector('[name=platform]:checked')?.value
   });
   setView(formType);
-  // 新紀錄不符合目前的平台篩選時，取消篩選，避免看起來像沒存到
+  // 切到這筆紀錄所在的期間與平台，避免看起來像沒存到
+  period = rec.ym ? rec.ym.slice(0, 4) : 'none';
   if (platform !== 'all' && platform !== (rec.platform ? '=' + rec.platform : 'none')) platform = 'all';
   try { change([putOp(rec)]); }
   catch { return fail('無法儲存，這台裝置的儲存空間可能已滿。', 'name'); }
@@ -295,7 +297,9 @@ async function request(conn, ops) {
     let data;
     try { data = JSON.parse(text); } catch { throw new Error('網址沒有正確回應。請確認部署時的存取權選了「所有人」。'); }
     if (data.error === 'bad_key') throw new Error('同步密鑰不正確。');
-    if (!data.ok || !Array.isArray(data.records)) throw new Error('試算表處理失敗，請稍後再試。');
+    if (!data.ok || !Array.isArray(data.records)) {
+      throw new Error('試算表處理失敗。' + (data.message ? `原因：${String(data.message).slice(0, 300)}` : '請稍後再試。'));
+    }
     return data.records;
   } catch (err) {
     if (err.name === 'AbortError' || err instanceof TypeError) throw new Error('連不上試算表。請檢查網路和同步網址。');
