@@ -57,7 +57,8 @@
       <h2 id="recordTitle"></h2>
       <button type="button" class="quiet" data-close>取消</button>
     </div>
-    <label>名稱 <input name="name" maxlength="200" autocomplete="off" enterkeyhint="next"></label>
+    <label>名稱 <input name="name" maxlength="200" autocomplete="off" enterkeyhint="next" aria-describedby="nameHint"></label>
+    <p class="hint" id="nameHint" role="status" hidden>已達長度上限</p>
     <label><span id="priceLabel"></span> <input name="price" inputmode="decimal" autocomplete="off"></label>
     <fieldset class="pair">
       <legend>年月</legend>

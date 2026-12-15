@@ -121,7 +121,7 @@ function renderList(records) {
     const ul = el('ul');
     const group = groups.get(ym);
     const head = el('h2', '', ymLabel(ym));
-    head.append(el('span', 'subtotal', `${group.length.toLocaleString()} 筆，${money(sum(group))}`));
+    head.append(el('span', 'subtotal', money(sum(group))));
     for (const r of group.reverse()) {
       const row = el('button', 'row');
       row.type = 'button';
@@ -182,6 +182,7 @@ function openRecord(type, rec = null) {
   if (rec) {
     for (const f of ['name', 'price']) form.elements[f].value = rec[f];
   }
+  resetNameLimit();
   renderPlatforms(rec?.platform);
   if (!$('recordDialog').open) $('recordDialog').showModal();
   form.elements.name.focus();
@@ -199,10 +200,53 @@ function renderPlatforms(selected = '') {
   }));
 }
 
+/* 名稱限制在清單上一行放得下的寬度，以 Pixel 7（412px）和五位數金額為準。
+   用實際寬度計算，因為英文和數字比中文窄；螢幕更窄時會跟著縮短。 */
+const PHONE_WIDTH = 412;
+const ROW_SPACE = 76; // 清單左右留白、框線，以及名稱和金額的間距
+const ruler = document.createElement('canvas').getContext('2d');
+
+function textWidth(text, weight = 400) {
+  const { fontSize, fontFamily } = getComputedStyle(document.body);
+  ruler.font = `${weight} ${fontSize} ${fontFamily}`;
+  return ruler.measureText(text).width;
+}
+const nameWidth = () => Math.min(innerWidth, PHONE_WIDTH) - ROW_SPACE - textWidth('$99,999', 600);
+let nameLimit = 0; // 每次開啟視窗時重新計算
+
+/** 既有的長名稱可以保留或縮短，但不能再加長。 */
+function resetNameLimit() {
+  nameLimit = Math.max(nameWidth(), textWidth(form.elements.name.value));
+  $('nameHint').hidden = true;
+}
+/** 超過時移除游標前剛輸入的字；有移除就回傳 true。 */
+function limitName() {
+  const input = form.elements.name;
+  let before = Array.from(input.value.slice(0, input.selectionStart));
+  let after = Array.from(input.value.slice(input.selectionStart));
+  let cut = false;
+  while (textWidth([...before, ...after].join('')) > nameLimit) {
+    (before.length ? before : after).pop();
+    cut = true;
+  }
+  if (cut) {
+    const caret = before.join('').length;
+    input.value = [...before, ...after].join('');
+    input.setSelectionRange(caret, caret);
+  }
+  nameLimit = Math.max(nameWidth(), textWidth(input.value));
+  $('nameHint').hidden = !cut;
+  return cut;
+}
+// 注音、拼音選字途中不處理，等字選定後再檢查
+form.elements.name.addEventListener('input', e => { if (!e.isComposing) limitName(); });
+form.elements.name.addEventListener('compositionend', limitName);
+
 form.year.onchange = () => { form.month.disabled = !form.year.value; };
 form.onsubmit = e => {
   e.preventDefault();
   const fail = (msg, field) => { $('recordError').textContent = msg; form.elements[field].focus(); };
+  if (limitName()) return fail('名稱太長，已縮短。請確認後再儲存。', 'name');
   if (!form.elements.name.value.trim()) return fail('請填寫名稱。', 'name');
   if (parseAmount(form.price.value) === null) return fail('請用數字填寫金額，例如 1200。', 'price');
   const rec = cleanRecord({
@@ -218,6 +262,7 @@ form.onsubmit = e => {
   if (e.submitter?.value === 'next') {
     // 保留年月與平台，方便連續輸入
     for (const k of ['name', 'price']) form.elements[k].value = '';
+    resetNameLimit();
     $('recordError').textContent = '';
     form.elements.name.focus();
   } else $('recordDialog').close();
