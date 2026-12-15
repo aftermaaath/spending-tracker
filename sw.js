@@ -1,5 +1,5 @@
 // 有網路時取最新版，沒網路時用上次存下的版本。
-const CACHE = 'maimai-v8';
+const CACHE = 'maimai-v11';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

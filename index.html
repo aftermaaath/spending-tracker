@@ -17,8 +17,12 @@
 <body>
 <header>
   <h1>Aftermath's Spending Tracker</h1>
-  <button id="syncStatus" class="status" type="button" aria-live="polite"></button>
-  <button id="openSettings" class="quiet" type="button">設定</button>
+  <button id="openSettings" class="gear" type="button" aria-label="設定">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.2"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  </button>
 </header>
 
 <main>
@@ -63,11 +67,15 @@
     <div id="sellFields">
       <fieldset class="choices" id="platforms"></fieldset>
     </div>
-    <p class="error" id="recordError" role="alert"></p>
     <div class="actions">
-      <button type="submit" class="primary" value="save">儲存</button>
-      <button type="submit" class="secondary" id="saveNext" value="next">儲存並再記一筆</button>
       <button type="button" class="danger" id="deleteRecord">刪除這筆</button>
+    </div>
+    <div class="save-bar">
+      <p class="error" id="recordError" role="alert"></p>
+      <div class="save-buttons">
+        <button type="submit" class="primary" value="save">儲存</button>
+        <button type="submit" class="secondary" id="saveNext" value="next">儲存並再記一筆</button>
+      </div>
     </div>
   </form>
 </dialog>
@@ -79,6 +87,10 @@
   </div>
   <form id="syncForm" novalidate>
     <h3>Google 試算表同步</h3>
+    <div class="sync-row">
+      <span id="syncStatus" role="status"></span>
+      <button type="button" class="secondary" id="syncNow">立即同步</button>
+    </div>
     <p class="hint">每台裝置設定一次。網址和密鑰等於這份資料的鑰匙，請不要分享給別人。</p>
     <label>同步網址 <input name="url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <label>同步密鑰 <input name="key" type="password" autocomplete="off"></label>

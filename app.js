@@ -119,7 +119,10 @@ function renderList(records) {
   const months = [...groups.keys()].sort().reverse(); // 空字串（不明）會排在最後
   $('list').replaceChildren(...months.flatMap(ym => {
     const ul = el('ul');
-    for (const r of groups.get(ym).reverse()) {
+    const group = groups.get(ym);
+    const head = el('h2', '', ymLabel(ym));
+    head.append(el('span', 'subtotal', `${group.length.toLocaleString()} 筆，${money(sum(group))}`));
+    for (const r of group.reverse()) {
       const row = el('button', 'row');
       row.type = 'button';
       const main = el('span', 'main', r.name || '（未命名）');
@@ -130,14 +133,20 @@ function renderList(records) {
       li.append(row);
       ul.append(li);
     }
-    return [el('h2', '', ymLabel(ym)), ul];
+    return [head, ul];
   }));
 }
 
 function renderStatus() {
   const s = $('syncStatus');
   const waiting = db.queue.length;
-  s.classList.toggle('bad', !!(db.conn && syncProblem));
+  const bad = !!(db.conn && syncProblem);
+  s.classList.toggle('bad', bad);
+  // 同步出錯時在齒輪上加紅點，不用打開設定也會發現
+  $('openSettings').classList.toggle('bad', bad);
+  $('openSettings').setAttribute('aria-label', bad ? '設定（同步失敗）' : '設定');
+  $('syncNow').hidden = !db.conn;
+  $('syncNow').disabled = syncing;
   if (!db.conn) s.textContent = '只存在本機';
   else if (syncing) s.textContent = '同步中…';
   else if (syncProblem) s.textContent = waiting ? `${waiting} 筆待上傳` : '同步失敗';
@@ -343,6 +352,22 @@ $('importFile').onchange = async e => {
   } catch { msg.textContent = '無法匯入。請選擇這個工具匯出的 .json 檔案，並確認裝置還有儲存空間。'; }
 };
 
+/* ---------- 手機鍵盤 ---------- */
+// iPhone 的鍵盤會直接蓋在網頁上，所以要自己量出還看得到的範圍
+const visible = window.visualViewport;
+function fitToKeyboard() {
+  if (visible.scale > 1.01) return; // 使用者正在放大畫面，不是鍵盤
+  document.documentElement.style.setProperty('--view-top', visible.offsetTop + 'px');
+  document.documentElement.style.setProperty('--view-height', visible.height + 'px');
+}
+if (visible) {
+  visible.addEventListener('resize', fitToKeyboard);
+  visible.addEventListener('scroll', fitToKeyboard);
+  fitToKeyboard();
+}
+// 點儲存時不讓輸入框失焦，鍵盤就不會收起來又跳出
+document.querySelector('.save-buttons').addEventListener('mousedown', e => e.preventDefault());
+
 /* ---------- 啟動 ---------- */
 document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { setView(b.dataset.view); render(); }; });
 $('addRecord').onclick = () => openRecord(view);
@@ -350,7 +375,7 @@ document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.clo
 $('platform').onchange = e => { platform = e.target.value; render(); };
 $('period').onchange = e => { period = e.target.value; render(); };
 $('openSettings').onclick = openSettings;
-$('syncStatus').onclick = () => (db.conn && !syncProblem ? sync() : openSettings());
+$('syncNow').onclick = async () => { await sync(); $('syncError').textContent = syncProblem; };
 addEventListener('online', sync);
 addEventListener('storage', () => { db = load(); render(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });

@@ -23,10 +23,15 @@ button { cursor: pointer; border: 0; background: none; }
 header, main { max-width: 640px; margin: 0 auto; padding: 0 16px; }
 header { display: flex; align-items: center; gap: 4px; padding-top: calc(12px + env(safe-area-inset-top)); }
 h1 { font-size: 20px; line-height: 1.2; margin: 0; flex: 1; min-width: 0; text-wrap: balance; }
-.quiet, .status { flex: none; min-height: 44px; padding: 0 10px; border-radius: 8px; }
-.quiet { font-weight: 600; }
-.status { color: var(--muted); font-size: 14px; }
-.status.bad { color: var(--danger); font-weight: 600; }
+.quiet { flex: none; min-height: 44px; padding: 0 10px; border-radius: 8px; font-weight: 600; }
+.gear { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin-right: -8px; border-radius: 8px; }
+.gear.bad::after {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 11px; height: 11px;
+  border-radius: 50%; background: var(--danger); border: 2px solid var(--bg);
+}
+.sync-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.sync-row button { min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; }
+#syncStatus.bad { color: var(--danger); font-weight: 600; }
 
 .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 12px; }
 .filters label { display: flex; align-items: center; gap: 8px; color: var(--muted); white-space: nowrap; min-width: 0; }
@@ -46,7 +51,8 @@ h1 { font-size: 20px; line-height: 1.2; margin: 0; flex: 1; min-width: 0; text-w
 .amount { font-size: 18px; font-weight: 600; }
 
 #list { padding: 8px 0 calc(110px + env(safe-area-inset-bottom)); }
-#list h2 { font-size: 15px; color: var(--muted); margin: 18px 0 6px; }
+#list h2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-size: 15px; color: var(--muted); margin: 18px 0 6px; padding: 0 14px; }
+.subtotal { color: var(--text); font-variant-numeric: tabular-nums; }
 #list ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 #list li + li { border-top: 1px solid var(--line); }
 .row { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; padding: 10px 14px; min-height: 58px; }
@@ -64,10 +70,23 @@ nav {
 .add.sell { background: var(--sell); }
 
 dialog {
-  width: 100%; max-width: 520px; max-height: 92dvh; overflow: auto; border: 0; color: var(--text); background: var(--bg);
-  margin: auto auto 0; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
+  width: 100%; max-width: 520px; max-height: calc(var(--view-height, 100dvh) - 12px); overflow: auto; border: 0; color: var(--text); background: var(--bg);
+  /* 貼齊「看得到的畫面」底部；鍵盤打開時就是鍵盤上緣（數值由 app.js 更新） */
+  top: calc(var(--view-top, 0px) + var(--view-height, 100dvh)); bottom: auto; transform: translateY(-100%);
+  margin: 0 auto; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
 }
-@media (min-width: 640px) { dialog { margin: auto; border-radius: 18px; } }
+@media (min-width: 640px) and (min-height: 600px) {
+  dialog { top: 0; bottom: 0; transform: none; margin: auto; border-radius: 18px; }
+}
+#recordDialog { padding-bottom: 0; scroll-padding: 56px 0 96px; }
+.save-bar {
+  position: sticky; bottom: 0; margin: 16px -16px 0; background: var(--bg); border-top: 1px solid var(--line);
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+}
+.save-bar .error { margin: 0 0 8px; }
+.save-buttons { display: flex; gap: 10px; }
+.save-buttons button { flex: 1 1 0; min-height: 48px; padding: 0 8px; border-radius: 12px; font-weight: 700; }
+.save-buttons #saveNext { flex-grow: 1.5; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; }
 .dialog-head h2 { font-size: 20px; margin: 0; }
