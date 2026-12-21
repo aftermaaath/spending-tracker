@@ -3,6 +3,9 @@
 const $ = id => document.getElementById(id);
 const STORE = 'maimai';
 const PLATFORMS = ['賣貨便', '旋轉拍賣', '面交'];
+// 喜好程度與便條紙顏色
+const LIKINGS = { '超喜歡': '#e2534b', '喜歡': '#f49b3f', '可有可無': '#f9dc5c', '不想要了': '#a3aba7' };
+const likingColor = name => LIKINGS[name] || '#c9b8e8';
 const LABEL = { buy: '買進', sell: '賣出' };
 
 /* ---------- 資料 ---------- */
@@ -53,6 +56,7 @@ function cleanRecord(r) {
     ym: /^\d{4}-(0[1-9]|1[0-2])$/.test(r.ym) ? r.ym : ''
   };
   if (r.type === 'sell') rec.platform = String(r.platform ?? '').trim().slice(0, 200);
+  else rec.liking = String(r.liking ?? '').trim().slice(0, 200);
   return name && rec.price !== null ? rec : null;
 }
 
@@ -110,6 +114,7 @@ function render() {
 }
 
 function renderList(records) {
+  $('list').classList.toggle('buy', view === 'buy');
   if (!records.length) {
     $('list').replaceChildren(el('p', 'empty', db.records.some(r => r.type === view)
       ? '沒有符合篩選條件的紀錄。' : `還沒有${LABEL[view]}紀錄。點下方的「+」新增。`));
@@ -129,6 +134,13 @@ function renderList(records) {
       const main = el('span', 'main', r.name || '（未命名）');
       if (r.platform) main.append(el('small', '', r.platform));
       row.append(main, el('span', 'price', money(r.price)));
+      if (r.liking) {
+        const tab = el('span', 'tab');
+        tab.style.background = likingColor(r.liking);
+        tab.setAttribute('role', 'img');
+        tab.setAttribute('aria-label', r.liking);
+        row.append(tab);
+      }
       row.onclick = () => openRecord(r.type, r);
       const li = el('li');
       li.append(row);
@@ -184,27 +196,42 @@ function openRecord(type, rec = null) {
     for (const f of ['name', 'price']) form.elements[f].value = rec[f];
   }
   resetNameLimit();
-  renderPlatforms(rec?.platform);
+  $('likings').hidden = type !== 'buy';
+  renderChoices($('likings'), '喜好程度', 'liking', type === 'buy' ? Object.keys(LIKINGS) : [], rec?.liking);
+  renderChoices($('platforms'), '賣出平台', 'platform', PLATFORMS, rec?.platform);
   if (!$('recordDialog').open) $('recordDialog').showModal();
   form.elements.name.focus();
 }
 
-function renderPlatforms(selected = '') {
-  // 試算表裡若有其他平台名稱，修改時仍保留原值
-  const names = [...new Set([...PLATFORMS, selected])].filter(Boolean);
-  $('platforms').replaceChildren(el('legend', '', '賣出平台'), ...names.map(n => {
+/** 單選按鈕；再點一次已選的項目可以取消。 */
+function renderChoices(box, legend, name, options, selected = '') {
+  // 試算表裡若有選項以外的文字，修改時仍保留原值
+  const names = [...new Set([...options, selected])].filter(Boolean);
+  let current = null;
+  box.replaceChildren(el('legend', '', legend), ...names.map(n => {
     const label = el('label');
     const input = el('input');
-    Object.assign(input, { type: 'radio', name: 'platform', value: n, checked: n === selected });
-    label.append(input, el('span', '', n));
+    Object.assign(input, { type: 'radio', name, value: n, checked: n === selected });
+    if (input.checked) current = input;
+    input.onclick = () => {
+      if (current === input) { input.checked = false; current = null; } else current = input;
+    };
+    const text = el('span', '', n);
+    if (name === 'liking') {
+      const note = el('i', 'note');
+      note.style.background = likingColor(n);
+      text.prepend(note);
+    }
+    label.append(input, text);
     return label;
   }));
 }
+const chosen = name => form.querySelector(`[name=${name}]:checked`)?.value;
 
 /* 名稱限制在清單上一行放得下的寬度，以 Pixel 7（412px）和五位數金額為準。
    用實際寬度計算，因為英文和數字比中文窄；螢幕更窄時會跟著縮短。 */
 const PHONE_WIDTH = 412;
-const ROW_SPACE = 76; // 清單左右留白、框線，以及名稱和金額的間距
+const ROW_SPACE = { buy: 88, sell: 76 }; // 清單留白、框線、名稱和金額的間距；買進另有便條紙
 const ruler = document.createElement('canvas').getContext('2d');
 
 function textWidth(text, weight = 400) {
@@ -212,7 +239,7 @@ function textWidth(text, weight = 400) {
   ruler.font = `${weight} ${fontSize} ${fontFamily}`;
   return ruler.measureText(text).width;
 }
-const nameWidth = () => Math.min(innerWidth, PHONE_WIDTH) - ROW_SPACE - textWidth('$99,999', 600);
+const nameWidth = () => Math.min(innerWidth, PHONE_WIDTH) - ROW_SPACE[formType] - textWidth('$99,999', 600);
 let nameLimit = 0; // 每次開啟視窗時重新計算
 
 /** 既有的長名稱可以保留或縮短，但不能再加長。 */
@@ -253,7 +280,7 @@ form.onsubmit = e => {
   const rec = cleanRecord({
     id: editing?.id, type: formType, name: form.elements.name.value, price: form.price.value,
     ym: form.year.value ? `${form.year.value}-${form.month.value}` : '',
-    platform: form.querySelector('[name=platform]:checked')?.value
+    platform: chosen('platform'), liking: chosen('liking')
   });
   setView(formType);
   // 切到這筆紀錄所在的期間與平台，避免看起來像沒存到
@@ -262,7 +289,8 @@ form.onsubmit = e => {
   try { change([putOp(rec)]); }
   catch { return fail('無法儲存，這台裝置的儲存空間可能已滿。', 'name'); }
   if (e.submitter?.value === 'next') {
-    // 保留年月與平台，方便連續輸入
+    // 保留年月與平台，方便連續輸入；喜好程度每件不同，所以清空
+    renderChoices($('likings'), '喜好程度', 'liking', formType === 'buy' ? Object.keys(LIKINGS) : []);
     for (const k of ['name', 'price']) form.elements[k].value = '';
     resetNameLimit();
     $('recordError').textContent = '';
@@ -300,7 +328,7 @@ async function request(conn, ops) {
     if (!data.ok || !Array.isArray(data.records)) {
       throw new Error('試算表處理失敗。' + (data.message ? `原因：${String(data.message).slice(0, 300)}` : '請稍後再試。'));
     }
-    return data.records;
+    return data;
   } catch (err) {
     if (err.name === 'AbortError' || err instanceof TypeError) throw new Error('連不上試算表。請檢查網路和同步網址。');
     throw err;
@@ -314,14 +342,18 @@ async function sync() {
   renderStatus();
   const { conn, queue } = load();
   try {
-    const records = await request(conn, queue);
+    const { records, version = 1 } = await request(conn, queue);
+    let outdated = false;
     const cur = load();
     if (cur.conn?.url === conn.url) {
       const sent = new Set(queue.map(o => o.seq));
-      const rest = cur.queue.filter(o => !sent.has(o.seq)); // 同步途中新增的變更要留著
+      // 舊版試算表程式不會存喜好程度，先留在待上傳，更新程式後才不會遺失
+      const unsaved = o => version < 2 && !!o.rec?.liking;
+      const rest = cur.queue.filter(o => !sent.has(o.seq) || unsaved(o)); // 同步途中新增的變更也要留著
+      outdated = rest.some(unsaved);
       save({ ...cur, records: applyOps(records, rest), queue: rest });
     }
-    syncProblem = '';
+    syncProblem = outdated ? '喜好程度還沒同步。請先更新試算表的 Apps Script 程式。' : '';
   } catch (err) {
     syncProblem = err.message;
   }
@@ -417,6 +449,188 @@ if (visible) {
 // 點儲存時不讓輸入框失焦，鍵盤就不會收起來又跳出
 document.querySelector('.save-buttons').addEventListener('mousedown', e => e.preventDefault());
 
+/* ---------- 購買評估 ---------- */
+// 每個答案：[文字, 等級, 原因]。等級 0 沒問題、1 要注意、2 該等等、3 不要買
+const QUESTIONS = [
+  ['價格合理嗎？', null], // 用輸入的價格判斷，見 judgePrice
+  ['有沒有哪裡不喜歡？', [
+    ['完全沒有', 0],
+    ['有一點點', 3, '有一點點不喜歡就不要買']]],
+  ['想好要放哪裡了嗎？', [
+    ['已經有位置', 0],
+    ['要先整理才放得下', 1, '先整理出位置再買'],
+    ['還沒想到', 2, '還沒想好要放哪裡']]],
+  ['想要它多久了？', [
+    ['一週以上', 0],
+    ['幾天', 1, '想要的時間還不長'],
+    ['剛剛才看到', 2, '過幾天或許就不喜歡了']]],
+  ['如果隨時都買得到，還會想買嗎？', [
+    ['會', 0],
+    ['不確定', 2, '可能只是怕錯過'],
+    ['不會', 3, '錯過就是沒緣分，別被稀缺感綁架']]],
+  ['已經有類似的東西了嗎？', [
+    ['沒有', 0],
+    ['有，會賣掉舊的', 0],
+    ['有，而且都想留著', 1, '已經有類似的東西']]]
+];
+const VERDICTS = {
+  ok: ['可以買', '看起來是想清楚了。'],
+  wait: ['先等等', '放一個星期，還是想要再回來評估。'],
+  stop: ['不要買', '這次先放過它吧。']
+};
+const PRICE_LIMIT = 10; // 比心理價格高出超過這個百分比，就不要買
+let answers = [];
+
+/** 回傳格式和 QUESTIONS 的答案相同；cents 避免小數誤差。 */
+function judgePrice({ seen, target }) {
+  const over = Math.round(seen * 100) - Math.round(target * 100);
+  if (over <= 0) return ['', 0, '', over ? `比心理價格便宜 ${money(-over / 100)}` : '剛好是心理價格'];
+  const percent = over / (target * 100) * 100;
+  const shown = percent < 1 ? '不到 1' : Math.ceil(percent - 1e-9);
+  const text = `比心理價格高 ${money(over / 100)}（${shown}%）`;
+  return percent <= PRICE_LIMIT + 1e-9
+    ? ['', 2, `${text}，等便宜一點再買`, text]
+    : ['', 3, `${text}，溢價的東西絕對不買`, text];
+}
+
+/** 有任何「不要買」就不買；有「該等等」或兩個以上要注意，就先等等。 */
+function judge(levels) {
+  if (levels.includes(3)) return 'stop';
+  if (levels.includes(2) || levels.filter(l => l === 1).length >= 2) return 'wait';
+  return 'ok';
+}
+function button(cls, text, onclick) {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  b.onclick = onclick;
+  return b;
+}
+function questionHead(index) {
+  const bar = el('div', 'progress');
+  const fill = el('i');
+  fill.style.width = (index + 1) / QUESTIONS.length * 100 + '%';
+  bar.append(fill);
+  return [bar, el('p', 'step', `${index + 1} / ${QUESTIONS.length}`), el('h3', '', QUESTIONS[index][0])];
+}
+function showPrice() {
+  const box = el('form', 'prices');
+  box.noValidate = true;
+  const field = (text, value) => {
+    const label = el('label', '', text);
+    const input = el('input');
+    Object.assign(input, { inputMode: 'decimal', autocomplete: 'off', value: value ?? '' });
+    label.append(input);
+    box.append(label);
+    return input;
+  };
+  const seen = field('看到的價格（含運費）', answers[0]?.seen);
+  const target = field('心理價格', answers[0]?.target);
+  const note = el('p', 'hint');
+  note.setAttribute('role', 'status');
+  const next = el('button', 'primary', '下一題');
+  const actions = el('div', 'actions');
+  actions.append(next);
+  box.append(note, actions);
+  const read = () => ({ seen: parseAmount(seen.value), target: parseAmount(target.value) });
+  const preview = () => {
+    const p = read();
+    note.className = 'hint';
+    note.textContent = p.seen !== null && p.target ? judgePrice(p)[3] : '';
+  };
+  box.oninput = preview;
+  box.onsubmit = e => {
+    e.preventDefault();
+    const p = read();
+    const wrong = p.seen === null ? seen : !p.target ? target : null;
+    if (wrong) {
+      note.className = 'error';
+      note.textContent = wrong === seen ? '請用數字填寫看到的價格。' : '請填寫大於 0 的心理價格。';
+      wrong.focus();
+      return;
+    }
+    answers[0] = p;
+    showQuestion(1);
+  };
+  preview();
+  showAdvice([...questionHead(0), box]);
+  seen.focus();
+}
+function showQuestion(index) {
+  if (index === 0) { showPrice(); return; }
+  const options = QUESTIONS[index][1];
+  const list = el('div', 'answers');
+  list.append(...options.map((option, i) => button(answers[index] === i ? 'picked' : '', option[0], () => {
+    answers[index] = i;
+    if (index + 1 < QUESTIONS.length) showQuestion(index + 1); else showVerdict();
+  })));
+  showAdvice([...questionHead(index), list, button('quiet back', '上一題', () => showQuestion(index - 1))]);
+}
+function showVerdict() {
+  const picked = answers.map((a, i) => (i ? QUESTIONS[i][1][a] : judgePrice(a)));
+  const kind = judge(picked.map(p => p[1]));
+  const box = el('div', 'verdict ' + kind);
+  box.append(el('b', '', VERDICTS[kind][0]), VERDICTS[kind][1]);
+  const parts = [box];
+  const reasons = picked.filter(p => p[1]).sort((a, b) => b[1] - a[1]);
+  if (reasons.length) {
+    const ul = el('ul');
+    ul.append(...reasons.map(r => el('li', '', r[2])));
+    parts.push(el('h3', '', kind === 'ok' ? '買之前注意' : '原因'), ul);
+  }
+  const actions = el('div', 'actions');
+  actions.append(button('secondary', '重新評估', startAdvice));
+  parts.push(actions, button('quiet back', '上一題', () => showQuestion(QUESTIONS.length - 1)));
+  showAdvice(parts);
+}
+function showAdvice(parts) {
+  $('adviceBody').replaceChildren(...parts);
+  $('adviceDialog').scrollTop = 0;
+  // 換題後把焦點移到新內容，螢幕報讀才會唸出來
+  const target = $('adviceBody').querySelector('.verdict, h3');
+  target.tabIndex = -1;
+  target.focus();
+}
+function startAdvice() {
+  answers = [];
+  if (!$('adviceDialog').open) $('adviceDialog').showModal();
+  showQuestion(0);
+}
+$('openAdvice').onclick = startAdvice;
+
+/* ---------- 跑馬燈 ---------- */
+const REMINDERS = [
+  '溢價的東西絕對不買',
+  '有一點點不喜歡就不要買',
+  '買之前先想好要放哪裡',
+  '過幾天或許就不喜歡了',
+  '運費也要算進成本',
+  '錯過就是沒緣分，別被稀缺感綁架'
+];
+const TICKER_SPEED = 60; // 每秒移動幾 px
+const stillMode = matchMedia('(prefers-reduced-motion: reduce)');
+let reminders = [];
+let lastReminder = '';
+
+/** 每輪都把所有句子隨機播一次，換輪時也不會連續播同一句。 */
+function nextReminder() {
+  if (!reminders.length) {
+    reminders = [...REMINDERS];
+    for (let i = reminders.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [reminders[i], reminders[j]] = [reminders[j], reminders[i]];
+    }
+    if (reminders.at(-1) === lastReminder) reminders.unshift(reminders.pop());
+  }
+  return lastReminder = reminders.pop();
+}
+function playTicker() {
+  const text = el('span', '', nextReminder());
+  $('ticker').replaceChildren(text);
+  if (stillMode.matches) { setTimeout(playTicker, 8000); return; }
+  text.style.animationDuration = text.offsetWidth / TICKER_SPEED + 's';
+  text.onanimationend = playTicker;
+}
+
 /* ---------- 啟動 ---------- */
 document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { setView(b.dataset.view); render(); }; });
 $('addRecord').onclick = () => openRecord(view);
@@ -431,3 +645,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
 render();
 sync();
+playTicker();
