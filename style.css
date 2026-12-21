@@ -94,17 +94,32 @@ h1 { font-size: 20px; line-height: 1.2; margin: 0; flex: 1; min-width: 0; text-w
 .amount, .price { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .amount { font-size: 18px; font-weight: 600; }
 
+/* 喜好統計 */
+#likingStats { margin-top: 12px; }
+.liking-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
+.liking-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.liking-tile {
+  display: flex; flex-direction: column; min-width: 0; padding: 6px 4px 7px 8px; text-align: left; font-size: 14px; line-height: 1.4;
+  background: var(--card); border: 1px solid var(--line); border-top: 5px solid var(--note); border-radius: 4px 4px 10px 10px;
+}
+.liking-tile:disabled, .liking-none:disabled { cursor: default; }
+.liking-tile:disabled b, .liking-tile:disabled .liking-amount { color: var(--muted); font-weight: 400; }
+.liking-tile b { font-size: 16px; }
+.liking-amount { color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.liking-tile[aria-pressed=true], .liking-none[aria-pressed=true] { background: var(--buy-soft); box-shadow: 0 0 0 2px var(--buy); }
+.liking-none { display: block; margin: 4px 0 0 auto; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+
 #list { padding: 8px 0 calc(110px + env(safe-area-inset-bottom)); }
 #list h2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-size: 15px; color: var(--muted); margin: 18px 0 6px; padding: 0 14px; }
 .subtotal { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 #list ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 #list li + li { border-top: 1px solid var(--line); }
 .row { display: flex; width: 100%; gap: 12px; align-items: center; text-align: left; padding: 10px 14px; min-height: 58px; }
-/* 右側的便條紙標籤 */
+/* 右側的喜好色條 */
 .row { position: relative; }
-#list.buy .row { padding-right: 26px; }
-#list.buy h2 { padding-right: 27px; }
-.tab { position: absolute; right: 0; top: 7px; bottom: 7px; width: 16px; border-radius: 4px 0 0 4px; }
+#list.buy .row { padding-right: 18px; }
+#list.buy h2 { padding-right: 19px; }
+.tab { position: absolute; right: 0; top: 0; bottom: 0; width: 5px; }
 .note { flex: none; width: 13px; height: 13px; border-radius: 3px; }
 .row:focus-visible { outline-offset: -3px; }
 .row .main { flex: 1; min-width: 0; overflow-wrap: anywhere; }

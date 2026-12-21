@@ -15,6 +15,7 @@ let view = 'buy';
 const thisYear = () => String(new Date().getFullYear());
 let period = thisYear(); // 年份，或 'none' 代表年月不明
 let platform = 'all'; // 只用在賣出；'none' 代表未填平台
+let liking = 'all'; // 只用在買進；'' 代表沒有標籤
 let editing = null;
 let formType = 'buy';
 let syncing = false;
@@ -81,6 +82,7 @@ function el(tag, cls, text) {
 function setView(next) {
   view = next;
   if (view === 'buy') platform = 'all'; // 買進沒有平台，賣出總額也回到全部
+  else liking = 'all';
 }
 
 function render() {
@@ -109,8 +111,53 @@ function render() {
   $('sellAmount').textContent = money(sum(sells));
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
 
-  renderList(view === 'buy' ? buys : sells);
+  renderLikingStats(buys);
+  renderList(view === 'sell' ? sells : liking === 'all' ? buys : buys.filter(r => (r.liking || '') === liking));
   renderStatus();
+}
+
+/** 這段期間買進的喜好統計；點標籤只看那一類，再點一次看全部。 */
+function renderLikingStats(buys) {
+  const box = $('likingStats');
+  const names = [...new Set([...Object.keys(LIKINGS), ...buys.map(r => r.liking).filter(Boolean)])];
+  const groups = [...names, ''].map(name => ({ name, list: buys.filter(r => (r.liking || '') === name) }));
+  if (!groups.some(g => g.name === liking && g.list.length)) liking = 'all';
+  box.hidden = view !== 'buy' || !buys.some(r => r.liking);
+  if (box.hidden) { box.replaceChildren(); return; }
+
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.liking : null;
+  // 比例條看金額，沒有標籤的部分留灰底
+  const bar = el('div', 'liking-bar');
+  bar.setAttribute('aria-hidden', 'true');
+  const total = sum(buys);
+  for (const g of groups) {
+    if (!g.name || !total || !sum(g.list)) continue;
+    const part = el('i');
+    part.style.width = sum(g.list) / total * 100 + '%';
+    part.style.background = likingColor(g.name);
+    bar.append(part);
+  }
+  const pick = (g, cls, ...content) => {
+    const b = el('button', cls);
+    b.type = 'button';
+    b.dataset.liking = g.name;
+    b.disabled = !g.list.length;
+    b.setAttribute('aria-pressed', liking === g.name);
+    b.append(...content);
+    b.onclick = () => { liking = liking === g.name ? 'all' : g.name; render(); };
+    return b;
+  };
+  const tiles = el('div', 'liking-tiles');
+  tiles.append(...groups.filter(g => g.name).map(g => {
+    const b = pick(g, 'liking-tile', el('span', 'liking-name', g.name),
+      el('b', '', `${g.list.length} 筆`), el('span', 'liking-amount', money(sum(g.list))));
+    b.style.setProperty('--note', likingColor(g.name));
+    return b;
+  }));
+  box.replaceChildren(bar, tiles);
+  const none = groups[groups.length - 1];
+  if (none.list.length) box.append(pick(none, 'liking-none', `未標 ${none.list.length} 筆　${money(sum(none.list))}`));
+  if (focused !== null) [...box.querySelectorAll('button')].find(b => b.dataset.liking === focused)?.focus();
 }
 
 function renderList(records) {
@@ -232,7 +279,7 @@ const chosen = name => form.querySelector(`[name=${name}]:checked`)?.value;
 /* 名稱限制在清單上一行放得下的寬度，以 Pixel 7（412px）和五位數金額為準。
    用實際寬度計算，因為英文和數字比中文窄；螢幕更窄時會跟著縮短。 */
 const PHONE_WIDTH = 412;
-const ROW_SPACE = { buy: 88, sell: 76 }; // 清單留白、框線、名稱和金額的間距；買進另有便條紙
+const ROW_SPACE = { buy: 80, sell: 76 }; // 清單留白、框線、名稱和金額的間距；買進另有色條
 const ruler = document.createElement('canvas').getContext('2d');
 
 function textWidth(text, weight = 400) {
@@ -287,6 +334,7 @@ form.onsubmit = e => {
   // 切到這筆紀錄所在的期間與平台，避免看起來像沒存到
   period = rec.ym ? rec.ym.slice(0, 4) : 'none';
   if (platform !== 'all' && platform !== (rec.platform ? '=' + rec.platform : 'none')) platform = 'all';
+  if (liking !== 'all' && liking !== (rec.liking || '')) liking = 'all';
   try { change([putOp(rec)]); }
   catch { return fail('無法儲存，這台裝置的儲存空間可能已滿。', 'name'); }
   if (e.submitter?.value === 'next') {
