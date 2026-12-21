@@ -200,7 +200,8 @@ function openRecord(type, rec = null) {
   renderChoices($('likings'), '喜好程度', 'liking', type === 'buy' ? Object.keys(LIKINGS) : [], rec?.liking);
   renderChoices($('platforms'), '賣出平台', 'platform', PLATFORMS, rec?.platform);
   if (!$('recordDialog').open) $('recordDialog').showModal();
-  form.elements.name.focus();
+  // 修改時焦點放在標題，不選取欄位，手機鍵盤才不會跳出來
+  (rec ? $('recordTitle') : form.elements.name).focus();
 }
 
 /** 單選按鈕；再點一次已選的項目可以取消。 */
@@ -474,23 +475,36 @@ const QUESTIONS = [
     ['有，而且都想留著', 1, '已經有類似的東西']]]
 ];
 const VERDICTS = {
-  ok: ['可以買', '看起來是想清楚了。'],
+  ok: ['可以買', '看起來是想清楚了。', '買之前先注意這一點。'],
   wait: ['先等等', '放一個星期，還是想要再回來評估。'],
   stop: ['不要買', '這次先放過它吧。']
 };
-const PRICE_LIMIT = 10; // 比心理價格高出超過這個百分比，就不要買
+const PRICE_LIMIT = 10; // 商品比心理價格高出超過這個百分比，就不要買
+const SHIPPING_NOTICE = 20; // 運費超過商品價格的這個百分比，要注意
+const SHIPPING_WAIT = 50; // 超過這個百分比，就先等等
 let answers = [];
 
-/** 回傳格式和 QUESTIONS 的答案相同；cents 避免小數誤差。 */
+/** part 是 whole 的百分之幾；先換成分再算，避免小數誤差。 */
+function percentOf(part, whole) {
+  return Math.round(part * 100) * 100 / Math.round(whole * 100);
+}
+function percentText(percent) {
+  return percent > 0 && percent < 1 ? '不到 1%' : Math.ceil(percent) + '%';
+}
+/** 以下兩個回傳 [說明, 等級, 原因]，等級和 QUESTIONS 的答案相同。運費不影響 10% 的計算。 */
 function judgePrice({ seen, target }) {
-  const over = Math.round(seen * 100) - Math.round(target * 100);
-  if (over <= 0) return ['', 0, '', over ? `比心理價格便宜 ${money(-over / 100)}` : '剛好是心理價格'];
-  const percent = over / (target * 100) * 100;
-  const shown = percent < 1 ? '不到 1' : Math.ceil(percent - 1e-9);
-  const text = `比心理價格高 ${money(over / 100)}（${shown}%）`;
-  return percent <= PRICE_LIMIT + 1e-9
-    ? ['', 2, `${text}，等便宜一點再買`, text]
-    : ['', 3, `${text}，溢價的東西絕對不買`, text];
+  const over = (Math.round(seen * 100) - Math.round(target * 100)) / 100;
+  if (over <= 0) return [over ? `比心理價格便宜 ${money(-over)}` : '剛好是心理價格', 0];
+  const percent = percentOf(over, target);
+  const text = `比心理價格高 ${money(over)}（${percentText(percent)}）`;
+  return [text, percent <= PRICE_LIMIT ? 2 : 3, text];
+}
+function judgeShipping({ seen, shipping }) {
+  if (!shipping) return ['沒有運費', 0];
+  if (!seen) return [`運費 ${money(shipping)}`, 2, '商品免費，但要付運費'];
+  const percent = percentOf(shipping, seen);
+  const text = `運費是商品價格的 ${percentText(percent)}`;
+  return [text, percent <= SHIPPING_NOTICE ? 0 : percent <= SHIPPING_WAIT ? 1 : 2, text];
 }
 
 /** 有任何「不要買」就不買；有「該等等」或兩個以上要注意，就先等等。 */
@@ -515,36 +529,46 @@ function questionHead(index) {
 function showPrice() {
   const box = el('form', 'prices');
   box.noValidate = true;
-  const field = (text, value) => {
+  const pair = el('div', 'pair');
+  const field = (parent, text, value) => {
     const label = el('label', '', text);
     const input = el('input');
     Object.assign(input, { inputMode: 'decimal', autocomplete: 'off', value: value ?? '' });
     label.append(input);
-    box.append(label);
+    parent.append(label);
     return input;
   };
-  const seen = field('看到的價格（含運費）', answers[0]?.seen);
-  const target = field('心理價格', answers[0]?.target);
+  const seen = field(pair, '看到的價格', answers[0]?.seen);
+  const shipping = field(pair, '運費', answers[0]?.shipping);
+  shipping.placeholder = '沒有就留空';
+  box.append(pair);
+  const target = field(box, '心理價格（不含運費）', answers[0]?.target);
   const note = el('p', 'hint');
   note.setAttribute('role', 'status');
   const next = el('button', 'primary', '下一題');
   const actions = el('div', 'actions');
   actions.append(next);
   box.append(note, actions);
-  const read = () => ({ seen: parseAmount(seen.value), target: parseAmount(target.value) });
+  const read = () => ({
+    seen: parseAmount(seen.value),
+    shipping: shipping.value.trim() ? parseAmount(shipping.value) : 0,
+    target: parseAmount(target.value)
+  });
   const preview = () => {
     const p = read();
     note.className = 'hint';
-    note.textContent = p.seen !== null && p.target ? judgePrice(p)[3] : '';
+    note.textContent = p.seen !== null && p.shipping !== null && p.target
+      ? `${judgePrice(p)[0]}\n${judgeShipping(p)[0]}` : '';
   };
   box.oninput = preview;
   box.onsubmit = e => {
     e.preventDefault();
     const p = read();
-    const wrong = p.seen === null ? seen : !p.target ? target : null;
+    const wrong = p.seen === null ? seen : p.shipping === null ? shipping : !p.target ? target : null;
     if (wrong) {
       note.className = 'error';
-      note.textContent = wrong === seen ? '請用數字填寫看到的價格。' : '請填寫大於 0 的心理價格。';
+      note.textContent = wrong === seen ? '請用數字填寫看到的價格。'
+        : wrong === shipping ? '運費請填數字，沒有就留空。' : '請填寫大於 0 的心理價格。';
       wrong.focus();
       return;
     }
@@ -566,21 +590,21 @@ function showQuestion(index) {
   showAdvice([...questionHead(index), list, button('quiet back', '上一題', () => showQuestion(index - 1))]);
 }
 function showVerdict() {
-  const picked = answers.map((a, i) => (i ? QUESTIONS[i][1][a] : judgePrice(a)));
+  const picked = answers.flatMap((a, i) => (i ? [QUESTIONS[i][1][a]] : [judgePrice(a), judgeShipping(a)]));
   const kind = judge(picked.map(p => p[1]));
   const box = el('div', 'verdict ' + kind);
-  box.append(el('b', '', VERDICTS[kind][0]), VERDICTS[kind][1]);
-  const parts = [box];
-  const reasons = picked.filter(p => p[1]).sort((a, b) => b[1] - a[1]);
+  box.append(el('b', '', VERDICTS[kind][0]), el('p', '', VERDICTS[kind][1]));
+  // 只列最嚴重的三點，避免失焦
+  const reasons = picked.filter(p => p[1]).sort((a, b) => b[1] - a[1]).slice(0, 3);
   if (reasons.length) {
+    if (kind === 'ok') box.lastChild.textContent = VERDICTS.ok[2];
     const ul = el('ul');
     ul.append(...reasons.map(r => el('li', '', r[2])));
-    parts.push(el('h3', '', kind === 'ok' ? '買之前注意' : '原因'), ul);
+    box.append(ul);
   }
   const actions = el('div', 'actions');
   actions.append(button('secondary', '重新評估', startAdvice));
-  parts.push(actions, button('quiet back', '上一題', () => showQuestion(QUESTIONS.length - 1)));
-  showAdvice(parts);
+  showAdvice([box, actions, button('quiet back', '上一題', () => showQuestion(QUESTIONS.length - 1))]);
 }
 function showAdvice(parts) {
   $('adviceBody').replaceChildren(...parts);
