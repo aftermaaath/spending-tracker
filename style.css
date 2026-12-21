@@ -96,18 +96,24 @@ h1 { font-size: 20px; line-height: 1.2; margin: 0; flex: 1; min-width: 0; text-w
 
 /* 喜好統計 */
 #likingStats { margin-top: 12px; }
-.liking-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
+.liking-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 4px 0 0; border-radius: 8px; }
+.chevron { flex: none; width: 8px; height: 8px; margin-top: -4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+[aria-expanded=true] .chevron { margin-top: 4px; transform: rotate(225deg); }
+.liking-bar { flex: 1; display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
 .liking-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
 .liking-tile {
-  display: flex; flex-direction: column; min-width: 0; padding: 6px 4px 7px 8px; text-align: left; font-size: 14px; line-height: 1.4;
+  display: flex; flex-direction: column; min-width: 0; gap: 4px; padding: 11px 4px 12px 10px; text-align: left; font-size: 14px; line-height: 1.4;
   background: var(--card); border: 1px solid var(--line); border-top: 5px solid var(--note); border-radius: 4px 4px 10px 10px;
 }
 .liking-tile:disabled, .liking-none:disabled { cursor: default; }
-.liking-tile:disabled b, .liking-tile:disabled .liking-amount { color: var(--muted); font-weight: 400; }
-.liking-tile b { font-size: 16px; }
-.liking-amount { color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.liking-tile b { font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.liking-tile:disabled b { color: var(--muted); font-weight: 400; }
+.liking-foot { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 10px; }
+.liking-by { display: flex; padding: 2px; border-radius: 10px; background: var(--line); font-size: 14px; }
+.liking-by button { min-height: 36px; padding: 0 14px; border-radius: 8px; color: var(--muted); }
+.liking-by button[aria-pressed=true] { background: var(--card); color: var(--text); font-weight: 700; }
 .liking-tile[aria-pressed=true], .liking-none[aria-pressed=true] { background: var(--buy-soft); box-shadow: 0 0 0 2px var(--buy); }
-.liking-none { display: block; margin: 4px 0 0 auto; min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+.liking-none { min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 14px; }
 
 #list { padding: 8px 0 calc(110px + env(safe-area-inset-bottom)); }
 #list h2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; font-size: 15px; color: var(--muted); margin: 18px 0 6px; padding: 0 14px; }

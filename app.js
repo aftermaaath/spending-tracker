@@ -16,6 +16,8 @@ const thisYear = () => String(new Date().getFullYear());
 let period = thisYear(); // 年份，或 'none' 代表年月不明
 let platform = 'all'; // 只用在賣出；'none' 代表未填平台
 let liking = 'all'; // 只用在買進；'' 代表沒有標籤
+let statsOpen = false; // 喜好統計平常只顯示比例條
+let statsBy = 'amount'; // 統計依據：amount 金額、count 筆數
 let editing = null;
 let formType = 'buy';
 let syncing = false;
@@ -82,7 +84,7 @@ function el(tag, cls, text) {
 function setView(next) {
   view = next;
   if (view === 'buy') platform = 'all'; // 買進沒有平台，賣出總額也回到全部
-  else liking = 'all';
+  else { liking = 'all'; statsOpen = false; }
 }
 
 function render() {
@@ -116,7 +118,7 @@ function render() {
   renderStatus();
 }
 
-/** 這段期間買進的喜好統計；點標籤只看那一類，再點一次看全部。 */
+/** 這段期間買進的喜好統計；點比例條展開，點標籤只看那一類，再點一次看全部。 */
 function renderLikingStats(buys) {
   const box = $('likingStats');
   const names = [...new Set([...Object.keys(LIKINGS), ...buys.map(r => r.liking).filter(Boolean)])];
@@ -125,18 +127,35 @@ function renderLikingStats(buys) {
   box.hidden = view !== 'buy' || !buys.some(r => r.liking);
   if (box.hidden) { box.replaceChildren(); return; }
 
-  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.liking : null;
-  // 比例條看金額，沒有標籤的部分留灰底
+  const active = box.contains(document.activeElement) ? document.activeElement : null;
+  const focused = active?.dataset.liking ?? null;
+  const focusedBy = active?.dataset.by;
+  // 沒有標籤的部分留灰底
+  const size = list => (statsBy === 'count' ? list.length : sum(list));
+  const shown = list => (statsBy === 'count' ? `${list.length} 筆` : money(sum(list)));
   const bar = el('div', 'liking-bar');
-  bar.setAttribute('aria-hidden', 'true');
-  const total = sum(buys);
+  const total = size(buys);
   for (const g of groups) {
-    if (!g.name || !total || !sum(g.list)) continue;
+    if (!g.name || !total || !size(g.list)) continue;
     const part = el('i');
-    part.style.width = sum(g.list) / total * 100 + '%';
+    part.style.width = size(g.list) / total * 100 + '%';
     part.style.background = likingColor(g.name);
     bar.append(part);
   }
+  const toggle = el('button', 'liking-toggle');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-label', '喜好統計');
+  toggle.setAttribute('aria-expanded', statsOpen);
+  toggle.append(bar, el('span', 'chevron'));
+  toggle.onclick = () => {
+    statsOpen = !statsOpen;
+    if (!statsOpen) liking = 'all'; // 收起後看不到篩選，所以回到全部
+    render();
+  };
+  box.replaceChildren(toggle);
+  if (active && focused === null && !focusedBy) toggle.focus();
+  if (!statsOpen) return;
+
   const pick = (g, cls, ...content) => {
     const b = el('button', cls);
     b.type = 'button';
@@ -150,13 +169,25 @@ function renderLikingStats(buys) {
   const tiles = el('div', 'liking-tiles');
   tiles.append(...groups.filter(g => g.name).map(g => {
     const b = pick(g, 'liking-tile', el('span', 'liking-name', g.name),
-      el('b', '', `${g.list.length} 筆`), el('span', 'liking-amount', money(sum(g.list))));
+      el('b', '', shown(g.list)));
     b.style.setProperty('--note', likingColor(g.name));
     return b;
   }));
-  box.replaceChildren(bar, tiles);
+  const foot = el('div', 'liking-foot');
+  const by = el('div', 'liking-by');
+  by.setAttribute('role', 'group');
+  by.setAttribute('aria-label', '統計依據');
+  by.append(...[['amount', '金額'], ['count', '筆數']].map(([key, text]) => {
+    const b = button('', text, () => { statsBy = key; render(); });
+    b.dataset.by = key;
+    b.setAttribute('aria-pressed', statsBy === key);
+    return b;
+  }));
+  foot.append(by);
+  box.append(tiles, foot);
   const none = groups[groups.length - 1];
-  if (none.list.length) box.append(pick(none, 'liking-none', `未標 ${none.list.length} 筆　${money(sum(none.list))}`));
+  if (none.list.length) foot.append(pick(none, 'liking-none', `未標　${shown(none.list)}`));
+  if (focusedBy) by.querySelector(`[data-by=${focusedBy}]`).focus();
   if (focused !== null) [...box.querySelectorAll('button')].find(b => b.dataset.liking === focused)?.focus();
 }
 
